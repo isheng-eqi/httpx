@@ -92,7 +92,7 @@ class WSGITransport(BaseTransport):
         request.read()
         wsgi_input = io.BytesIO(request.content)
 
-        port = request.url.port or {"http": 80, "https": 443}[request.url.scheme]
+        port = request.url.port or {"http": 80, "https": 443}.get(request.url.scheme, 80)
         environ = {
             "wsgi.version": (1, 0),
             "wsgi.url_scheme": request.url.scheme,
@@ -105,7 +105,7 @@ class WSGITransport(BaseTransport):
             "SCRIPT_NAME": self.script_name,
             "PATH_INFO": request.url.path,
             "QUERY_STRING": request.url.query.decode("ascii"),
-            "SERVER_NAME": request.url.host,
+            "SERVER_NAME": request.url.host or "",
             "SERVER_PORT": str(port),
             "SERVER_PROTOCOL": "HTTP/1.1",
             "REMOTE_ADDR": self.remote_addr,
@@ -131,7 +131,16 @@ class WSGITransport(BaseTransport):
             seen_exc_info = exc_info
             return lambda _: None
 
-        result = self.app(environ, start_response)
+        try:
+            result = self.app(environ, start_response)
+        except Exception:
+            if self.raise_app_exceptions:
+                raise
+            if seen_status is None:
+                seen_status = "500 Internal Server Error"
+            if seen_response_headers is None:
+                seen_response_headers = []
+            result = []
 
         stream = WSGIByteStream(result)
 

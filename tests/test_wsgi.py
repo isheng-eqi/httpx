@@ -201,3 +201,21 @@ def test_wsgi_server_protocol():
     assert response.status_code == 200
     assert response.text == "success"
     assert server_protocol == "HTTP/1.1"
+
+
+def test_wsgi_raise_app_exceptions_false() -> None:
+    """
+    When raise_app_exceptions=False and the WSGI app raises an exception
+    *before* calling start_response, the transport should return a 500
+    response instead of propagating the exception.
+    """
+
+    def app(environ, start_response):
+        raise RuntimeError("app exploded before start_response")
+
+    transport = httpx.WSGITransport(
+        app=app, raise_app_exceptions=False
+    )
+    client = httpx.Client(transport=transport)
+    response = client.get("http://www.example.org/")
+    assert response.status_code == 500
